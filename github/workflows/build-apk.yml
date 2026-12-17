@@ -1,0 +1,40 @@
+name: Build APK
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          ZIP=$(ls AndroidHarness-*.zip | head -n1)
+          mkdir -p src && unzip -q "$ZIP" -d src
+          G=$(find src -name gradlew | head -n1)
+          echo "PROJ=$(dirname "$G")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK
+        run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
+      - name: Install glslc
+        run: sudo apt-get update && sudo apt-get install -y glslc
+      - name: Build debug APK
+        working-directory: ${{ env.PROJ }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AndroidHarness-debug-apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: src/build.log
